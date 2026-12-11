@@ -12,7 +12,8 @@ db.pragma('busy_timeout = 5000'); // wait up to 5s for the write lock instead of
 // Mark a task done (SQLite has no stored procedures, so this lives in app code).
 // The status <> 'done' guard makes it safe if two people click Complete at once:
 // only one UPDATE changes a row. Returns true if the task was changed.
-const completeStmt = db.prepare(`UPDATE tasks SET status = 'done', completed_at = datetime('now')
+const completeStmt = db.prepare(`UPDATE tasks SET status = 'done', completed_at = datetime('now'),
+                                        version = version + 1
                                  WHERE task_id = ? AND status <> 'done'`);
 db.completeTask = (taskId) => completeStmt.run(taskId).changes === 1;
 

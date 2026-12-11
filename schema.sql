@@ -37,6 +37,7 @@ CREATE TABLE tasks (
     location          TEXT,
     created_at        TEXT NOT NULL DEFAULT (datetime('now')),
     completed_at      TEXT,
+    version           INTEGER NOT NULL DEFAULT 0,   -- optimistic locking: bumped on every change
     CONSTRAINT done_has_completion CHECK ((status = 'done') = (completed_at IS NOT NULL))
 );
 

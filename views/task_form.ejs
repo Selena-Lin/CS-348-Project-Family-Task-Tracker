@@ -1,6 +1,7 @@
 <%- include('_header') %>
 <h2><%= heading %></h2>
 <form class="card" method="post" action="<%= action %>">
+  <% if (task) { %><input type="hidden" name="version" value="<%= task.version %>"><% } %>
   <label>Title</label>
   <input name="title" required maxlength="120" value="<%= task ? task.title : '' %>">
 

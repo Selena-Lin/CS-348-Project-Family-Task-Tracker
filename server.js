@@ -46,6 +46,9 @@ function taskFields(b) {
   };
 }
 
+// Thrown when the task changed (or vanished) since the edit form was loaded
+class ConflictError extends Error {}
+
 const insertAssignee = db.prepare('INSERT INTO task_assignees (task_id, member_id) VALUES (?, ?)');
 
 // ---------- REQUIREMENT 1: create / read / update / delete tasks ----------
@@ -85,7 +88,7 @@ app.get('/tasks/:id/edit', (req, res) => {
   const id = toId(req.params.id);
   const task = id === null ? undefined : db.prepare(`
     SELECT task_id, title, description, category_id, due_date, due_time, priority, status,
-           estimated_minutes, location
+           estimated_minutes, location, version
     FROM tasks WHERE task_id = ?`).get(id);
   if (!task) return res.status(404).send('Task not found');
   const selected = db.prepare('SELECT member_id FROM task_assignees WHERE task_id = ?')
@@ -95,24 +98,38 @@ app.get('/tasks/:id/edit', (req, res) => {
   });
 });
 
-// UPDATE: task row, then replace its assignee rows, in ONE transaction (.immediate(), see above)
-const updateTask = db.transaction((id, fields, assignees) => {
-  db.prepare(`
+// UPDATE: task row, then replace its assignee rows, in ONE transaction (.immediate(), see above).
+// Optimistic locking: the UPDATE only matches if the version is the one the form was loaded with.
+// If someone else saved first, 0 rows change, we throw, and the transaction rolls back.
+const updateTask = db.transaction((id, version, fields, assignees) => {
+  const { changes } = db.prepare(`
     UPDATE tasks
     SET title = @title, description = @description, category_id = @category_id,
         due_date = @due_date, due_time = @due_time, priority = @priority, status = @status,
         estimated_minutes = @estimated_minutes, location = @location,
-        completed_at = CASE WHEN @status = 'done' THEN COALESCE(completed_at, datetime('now')) END
-    WHERE task_id = @id`).run({ ...fields, id });
+        completed_at = CASE WHEN @status = 'done' THEN COALESCE(completed_at, datetime('now')) END,
+        version = version + 1
+    WHERE task_id = @id AND version = @version`).run({ ...fields, id, version });
+  if (changes === 0) throw new ConflictError();
   db.prepare('DELETE FROM task_assignees WHERE task_id = ?').run(id);
   assignees.forEach((m) => insertAssignee.run(id, m));
 });
 
 app.post('/tasks/:id/edit', (req, res) => {
   const id = toId(req.params.id);
-  if (id === null || !validTask(req.body)) return res.status(400).send('Invalid input');
-  updateTask.immediate(id, taskFields(req.body), toIntArray(req.body.assignees));
-  res.redirect('/tasks');
+  const version = toId(req.body.version);
+  if (id === null || version === null || !validTask(req.body)) return res.status(400).send('Invalid input');
+  try {
+    updateTask.immediate(id, version, taskFields(req.body), toIntArray(req.body.assignees));
+    res.redirect('/tasks');
+  } catch (e) {
+    if (e instanceof ConflictError) {
+      return res.status(409).send(
+        `This task was changed or deleted by someone else while you were editing. ` +
+        `<a href="/tasks/${id}/edit">Reload it</a> and try again, or go back to <a href="/tasks">the list</a>.`);
+    }
+    throw e;
+  }
 });
 
 // DELETE: assignee rows are removed by ON DELETE CASCADE
