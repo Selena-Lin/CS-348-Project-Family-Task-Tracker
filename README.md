@@ -29,11 +29,6 @@ npm start                     # http://localhost:8080
 - **Dynamic dropdowns/checkboxes:** `lookups()` in `server.js` queries `categories` and `family_members`
 
 
-# Family Tracker
-
-Node.js + Express + EJS + SQLite (better-sqlite3).
-Setup: `npm install`, `python python/setup_db.py`, `node server.js`.
-
 ## Stage 3 notes
 
 **SQL injection.** All user values reach SQL as bound parameters (`?` / `@name`) in better-sqlite3 prepared
@@ -59,3 +54,11 @@ read transaction so the table and statistics come from the same snapshot. SQLite
 SERIALIZABLE. WAL mode lets readers proceed during a write and `busy_timeout` makes a second writer wait.
 `completeTask` uses `WHERE status <> 'done'`, so two simultaneous clicks change the row only once.
 Known limitation: two users editing the same task is last-write-wins (a version column would fix this).
+
+
+**AI Usage**
+- **Tools used:** Claude (Anthropic) chat assistant.
+- **Tasks it assisted with:** reviewing the code for SQL injection risks, suggesting the index set and
+  the dynamic report filter, wrapping the report in a read transaction, discussing isolation levels, and
+  drafting the EXPLAIN script.
+- **How I verified:** Read the better-sqlite3 transaction docs and SQLite docs on WAL, reviewed isolation and Explain Query Plan, tested injection strings
