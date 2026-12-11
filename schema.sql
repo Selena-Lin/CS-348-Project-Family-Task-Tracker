@@ -49,9 +49,10 @@ CREATE TABLE task_assignees (
 
 -- Indexes chosen for the report filters and joins
 CREATE INDEX idx_tasks_due_date   ON tasks(due_date);
-CREATE INDEX idx_tasks_category   ON tasks(category_id);
-CREATE INDEX idx_tasks_status     ON tasks(status);
+CREATE INDEX idx_tasks_category_due ON tasks(category_id, due_date);  -- category filter, optionally with a date range
+CREATE INDEX idx_tasks_status_due ON tasks(status, due_date);  -- status filter, optionally with a date range
 CREATE INDEX idx_assignees_member ON task_assignees(member_id);  -- PK already covers task_id lookups
+CREATE INDEX idx_members_name     ON family_members(name);       -- assignee checkbox list / dropdown ORDER BY name
 
 -- View used by the task list and the report: task + category name + assignee names
 CREATE VIEW task_details AS
@@ -66,5 +67,3 @@ SELECT t.task_id, t.title, t.description, t.category_id, c.name AS category,
                        ORDER BY m.name)), 'Unassigned') AS assignees
 FROM tasks t
 JOIN categories c ON c.category_id = t.category_id;
-
--- NOTE: SQLite has no stored procedures. The "mark done" logic lives in db.js (completeTask).

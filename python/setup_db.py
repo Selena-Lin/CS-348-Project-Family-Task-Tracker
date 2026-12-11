@@ -1,9 +1,3 @@
-"""Create the SQLite database file, apply schema.sql, and load sample data.
-
-Usage:  python python/setup_db.py
-Optional: set DB_PATH to put the database somewhere else.
-No third-party packages needed (uses Python's built-in sqlite3).
-"""
 import os
 import random
 import sqlite3
@@ -91,7 +85,7 @@ def main():
                 cur.execute("INSERT INTO task_assignees (task_id, member_id) VALUES (?,?)", (task_id, mid))
 
         conn.commit()
-        print(f"Created {DB_PATH} (5 members, 6 categories, 80 tasks).")
+        print(f"Created {DB_PATH} ({len(MEMBERS)} members, {len(CATEGORIES)} categories, 30 tasks).")
     finally:
         conn.close()
 
