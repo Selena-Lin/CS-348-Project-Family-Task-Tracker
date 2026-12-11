@@ -24,8 +24,38 @@ npm install                   # needs Node 18+
 npm start                     # http://localhost:8080
 ```
 
-## Where the requirements live
-
 - **Requirement 1** (add/edit/delete tasks + assignees): `server.js`, section "REQUIREMENT 1"; views `tasks.ejs`, `task_form.ejs`
 - **Requirement 2** (filter report + stats): `server.js`, section "REQUIREMENT 2"; view `report.ejs`
 - **Dynamic dropdowns/checkboxes:** `lookups()` in `server.js` queries `categories` and `family_members`
+
+
+# Family Tracker
+
+Node.js + Express + EJS + SQLite (better-sqlite3).
+Setup: `npm install`, `python python/setup_db.py`, `node server.js`.
+
+## Stage 3 notes
+
+**SQL injection.** All user values reach SQL as bound parameters (`?` / `@name`) in better-sqlite3 prepared
+statements. The report's WHERE clause is assembled from fixed strings, one per filter the user supplied, so
+user input never becomes SQL text. Server-side validation (`validTask`) rejects malformed input with a 400, and
+the schema's CHECK / NOT NULL / FOREIGN KEY constraints are a second layer. EJS `<%= %>` escapes output (XSS).
+
+**Indexes** (see `explain_plans.js` for EXPLAIN QUERY PLAN with and without each index)
+
+| Index | Used by |
+|---|---|
+| `idx_tasks_due_date` | `/tasks` list (`ORDER BY due_date DESC, task_id DESC`, no sort step); report date-range filter |
+| `idx_tasks_category_due (category_id, due_date)` | Report category filter, alone or with a date range |
+| `idx_tasks_status_due (status, due_date)` | Report status filter, alone or with a date range |
+| `idx_assignees_member` | Report member filter (`member_id IN (...)` drives the query); `ON DELETE CASCADE` of a member |
+| `idx_members_name` | Assignee checkbox list (`ORDER BY name`), covering index |
+| PK `(task_id, member_id)` | `assignees` subquery in the `task_details` view, per-task assignee lookup on the edit form |
+| `categories.name` UNIQUE | Category dropdown (`ORDER BY name`), covering index |
+
+**Transactions and isolation.** Create and update each run in one transaction (task row + assignee rows),
+started with `.immediate()` so the write lock is taken up front. The report runs its three queries in one
+read transaction so the table and statistics come from the same snapshot. SQLite transactions are
+SERIALIZABLE. WAL mode lets readers proceed during a write and `busy_timeout` makes a second writer wait.
+`completeTask` uses `WHERE status <> 'done'`, so two simultaneous clicks change the row only once.
+Known limitation: two users editing the same task is last-write-wins (a version column would fix this).
